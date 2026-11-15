@@ -15,10 +15,9 @@ other speech corpus.
 - The detector is not imported by the generator. The only shared function is
   `split_claims`, used so each gold claim string is exactly what the checker
   will see. Labels are still written by hand in the generator.
-- A few cases are designed as misses for the offline heuristic: dropped
-  conditions, synonym paraphrases, fluent fabricated sentences with no surface
-  cue, and passive speaker attributions. Those cases exist so the score is not
-  a perfect mirror of the checker.
+- The set includes challenging cases such as dropped conditions, synonym
+  paraphrases, fluent fabricated sentences with no surface cue, and passive
+  speaker attributions. They are not a substitute for real-world validation.
 - `audio/silence.wav` and `audio/speech.wav` are 12-second, 16 kHz, mono,
   16-bit PCM files from a seeded random generator. Silence is low-amplitude
   noise. The speech fixture is louder noise from 0.4s to 8.5s and near-silent

@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from pocket_qa.api import create_app
+from pocket_qa.bench import score_cases
 from pocket_qa.evaluate import evaluate
 from pocket_qa.llm.anthropic import AnthropicClient
 from pocket_qa.llm.azure import AzureOpenAIClient
@@ -59,6 +60,27 @@ def test_pipeline_order_and_pass() -> None:
     assert report.provider == "offline"
 
 
+def test_api_blocks_summary_that_drops_a_condition() -> None:
+    response = TestClient(create_app()).post(
+        "/v1/evaluate",
+        json={
+            "transcript": [{
+                "speaker": "Alice",
+                "text": "We can launch in March if the security review is finished.",
+                "start": 0,
+                "end": 4,
+            }],
+            "summary": "We can launch in March.",
+            "provider": "offline",
+        },
+    )
+    assert response.status_code == 200
+    report = response.json()
+    assert report["gate"]["decision"] == "BLOCK"
+    assert report["summary"]["claims"][0]["label"] == "unsupported"
+    assert "condition" in report["summary"]["claims"][0]["rationale"]
+
+
 def test_parse_pipe_format() -> None:
     request = parse_transcript(
         "Alice | 0 | 3.4 | We should ship the release on Friday.\n",
@@ -93,7 +115,8 @@ def test_combined_sample_blocks_with_claim_fabrication_and_speaker() -> None:
     readme = client.get("/readme")
     assert readme.status_code == 200
     assert "Not affiliated" in readme.text
-    assert "0.905" in readme.text
+    precision = score_cases()["metrics"]["summary_hallucination"]["precision"]
+    assert f"{precision:.3f}" in readme.text
     card = client.get("/demo/card?step=end")
     assert "mock" in card.text
 

@@ -112,7 +112,7 @@ def main() -> None:
                 "NLI accepts entailment or contradiction only when that class probability "
                 "is at least 0.5 on its best span. Entailment wins if both clear the bar. "
                 "Hybrid keeps lexical judgments for missing numbers, lexical contradictions, "
-                "and near-copy entailments without a dropped conditional. "
+                "recognized dropped conditions, and near-copy entailments. "
                 "These cutoffs were not grid-searched on this benchmark."
             ),
         },

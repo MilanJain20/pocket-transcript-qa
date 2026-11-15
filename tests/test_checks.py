@@ -1,5 +1,7 @@
 """Unit tests for the offline checkers."""
 
+import pytest
+
 from pocket_qa.audio import segment_rms
 from pocket_qa.claims import split_claims
 from pocket_qa.gate import decide
@@ -58,6 +60,41 @@ def test_unsupported_and_contradicted_claims() -> None:
     assert any(label == "unsupported" for label in labels.values())
     contradicted = next(item for item in report.claims if item.label == "contradicted")
     assert contradicted.evidence
+
+
+@pytest.mark.parametrize(
+    ("transcript", "summary"),
+    [
+        ("I will send the test plan if QA signs off on Thursday.", "I will send the test plan on Thursday."),
+        ("If the security review is finished, we can launch in March.", "We can launch in March."),
+        ("We will ship the release on Friday unless the security review fails.", "We will ship the release on Friday."),
+        ("We will ship the release on Friday if the review is not delayed.", "We will ship the release on Friday."),
+    ],
+)
+def test_dropped_condition_is_unsupported(transcript: str, summary: str) -> None:
+    report = check_summary([_seg("A", transcript, 0, 5)], summary)
+    assert report.claims[0].label == "unsupported"
+    assert report.claims[0].evidence == transcript
+    assert "condition" in report.claims[0].rationale.lower()
+    assert report.has_issue
+
+
+@pytest.mark.parametrize(
+    ("segments", "summary"),
+    [
+        (["We can launch in March if the security review is finished."],
+         "We can launch in March if the security review is finished."),
+        (["We can launch in March if the security review is finished.",
+          "We can launch in March."], "We can launch in March."),
+        (["We will check if the security review is finished. We can launch in March."],
+         "We can launch in March."),
+        (["I will send the test plan, and if QA signs off we will launch on Friday."],
+         "I will send the test plan."),
+    ],
+)
+def test_dropped_condition_does_not_override_supported_claims(segments: list[str], summary: str) -> None:
+    transcript = [_seg("A", text, index * 5, (index + 1) * 5) for index, text in enumerate(segments)]
+    assert check_summary(transcript, summary).claims[0].label == "entailed"
 
 
 def test_filler_repetition_and_word_rate() -> None:

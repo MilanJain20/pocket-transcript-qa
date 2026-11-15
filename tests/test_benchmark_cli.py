@@ -42,8 +42,6 @@ def test_recording_level_misses_are_the_documented_limitations() -> None:
     """Locks the disagreements named in the README to this run, not a hand-typed score."""
     report = score_cases()
     assert {row["id"] for row in report["misses"]} == {
-        "sum-cond-01",
-        "sum-cond-02",
         "sum-para-01",
         "sum-para-02",
         "tr-subtle-01",

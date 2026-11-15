@@ -491,7 +491,7 @@ def _summary_fault_cases() -> list[dict]:
                 ("The budget for the launch is 12000 dollars.", "entailed"),
                 ("I will send the test plan on Thursday.", "unsupported"),
             ],
-            "Dropped QA condition. Overlap stays high, so the offline heuristic is expected to miss it.",
+            "The summary drops the QA sign-off condition while retaining high lexical overlap.",
         ),
         (
             "sum-cond-02",
@@ -504,7 +504,7 @@ def _summary_fault_cases() -> list[dict]:
                 ("The launch checklist is already in the doc.", "entailed"),
                 ("We can launch in March.", "unsupported"),
             ],
-            "A conditional launch is restated as unconditional. Expected offline miss.",
+            "A conditional launch is restated as unconditional.",
         ),
         (
             "sum-para-01",

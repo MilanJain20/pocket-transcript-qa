@@ -1,7 +1,8 @@
 """Ground each summary claim in the transcript.
 
 Offline mode is a lexical entailment heuristic: content-word overlap, number
-mismatch, a closed antonym list, and negation polarity. It is the default.
+mismatch, a closed antonym list, negation polarity, and some dropped conditions.
+It is the default.
 It does not download a model and it does not call an API.
 
 `local-nli` is an opt-in semantic checker. It scores the claim against
@@ -11,6 +12,8 @@ OpenAI-compatible, Azure, and Anthropic models remain separate providers.
 """
 
 from __future__ import annotations
+
+import re
 
 from pocket_qa.models import ClaimJudgment, Segment, SummaryReport
 from pocket_qa.textutil import (
@@ -34,6 +37,11 @@ LONG_TRANSCRIPT_SEGMENTS = 24
 LONG_TRANSCRIPT_KEEP = 12
 _MAX_FULL_CHARS = 2000
 _CONDITIONAL_WORDS = frozenset({"if", "unless", "until", "provided", "assuming", "except"})
+_CONDITION_MARKER = re.compile(
+    r"\b(?:as long as|on condition that|only if|only when|if|unless|provided(?: that)?|assuming(?: that)?)\b",
+    re.IGNORECASE,
+)
+_SENTENCE_BOUNDARY = re.compile(r"(?<=[.!?])\s+")
 
 ENTAIL_RECALL = 0.60
 CONTRADICTION_RECALL = 0.45
@@ -117,6 +125,15 @@ def heuristic_judge(claim: str, segments: list[Segment]) -> ClaimJudgment:
             score=score,
             evidence=number_span,
             rationale="The claim contains a number that does not appear in the transcript.",
+        )
+
+    if recall >= ENTAIL_RECALL and _dropped_condition(claim, evidence):
+        return ClaimJudgment(
+            claim=claim,
+            label="unsupported",
+            score=score,
+            evidence=evidence,
+            rationale="The closest transcript span makes the action conditional, but the claim omits the condition.",
         )
 
     conflict = antonym_conflict(claim, evidence) or antonym_conflict(claim, transcript_text)
@@ -283,7 +300,24 @@ def _has_conditional(text: str) -> bool:
 
 
 def _dropped_condition(claim: str, evidence: str) -> bool:
-    return bool(evidence) and _has_conditional(evidence) and not _has_conditional(claim)
+    if not evidence or _has_conditional(claim):
+        return False
+    claim_tokens = set(content_tokens(claim))
+    for sentence in _SENTENCE_BOUNDARY.split(evidence):
+        match = _CONDITION_MARKER.search(sentence)
+        if not match:
+            continue
+        prefix = sentence[:match.start()].strip()
+        if not prefix or re.search(r"\b(?:and|but|or)\s*$", prefix, re.IGNORECASE):
+            _condition, separator, action = sentence[match.end():].partition(",")
+            if not separator:
+                continue
+        else:
+            action = prefix
+        action_tokens = set(content_tokens(action))
+        if len(action_tokens & claim_tokens) >= 2 and token_recall(action_tokens, claim_tokens) >= 0.75:
+            return True
+    return False
 
 
 def _nli_from_distributions(claim: str, premises: list[str], distributions: list[object]) -> ClaimJudgment:
@@ -353,14 +387,15 @@ def _number_outside_transcript(claim: str, segments: list[Segment]) -> bool:
 def hybrid_keeps_lexical(claim: str, segments: list[Segment]) -> bool:
     """True when the lexical judgment is decisive and NLI is not called.
 
-    Kept: a number that is not in the transcript, any lexical contradiction,
-    or a near-copy entailment whose best span does not add a conditional the
-    claim dropped. Everything else is borderline and goes to local NLI.
+    Kept: a number that is not in the transcript, a lexical contradiction,
+    a dropped condition, or a near-copy entailment. Everything else goes to NLI.
     """
     judgment = heuristic_judge(claim, segments)
     if _number_outside_transcript(claim, segments):
         return True
     if judgment.label == "contradicted":
+        return True
+    if judgment.label == "unsupported" and _dropped_condition(claim, judgment.evidence):
         return True
     evidence, recall = best_evidence(claim, segments)
     if (

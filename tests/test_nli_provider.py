@@ -136,7 +136,7 @@ def test_hybrid_keeps_a_number_mismatch_and_a_near_copy(monkeypatch: pytest.Monk
     assert kept is True
 
 
-def test_hybrid_sends_a_paraphrase_and_a_dropped_condition_to_nli(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_hybrid_uses_nli_for_paraphrases_but_keeps_dropped_conditions(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[int] = []
 
     def fake(pairs: list[tuple[str, str]]) -> list[NliDistribution]:
@@ -157,8 +157,9 @@ def test_hybrid_sends_a_paraphrase_and_a_dropped_condition_to_nli(monkeypatch: p
         "I will send the test plan on Thursday.",
         provider="hybrid",
     )
-    assert dropped.claims[0].label == "entailed"
-    assert len(calls) == 2
+    assert dropped.claims[0].label == "unsupported"
+    assert "condition" in dropped.claims[0].rationale
+    assert len(calls) == 1
 
 
 def test_score_pairs_rejects_a_bad_width(monkeypatch: pytest.MonkeyPatch) -> None:
